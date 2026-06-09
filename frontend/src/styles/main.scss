@@ -1,0 +1,284 @@
+// Custom Bootstrap overrides for Collaborative Whiteboard
+// Enforces a premium, sharp, minimalist tech theme (0px-2px border-radii, slate tones, NO purple)
+
+// 1. Core color variables
+$slate-50: #f8fafc;
+$slate-100: #f1f5f9;
+$slate-200: #e2e8f0;
+$slate-300: #cbd5e1;
+$slate-700: #334155;
+$slate-800: #1e293b;
+$slate-900: #0f172a;
+$emerald-500: #10b981;
+$red-500: #ef4444;
+$amber-500: #f59e0b;
+
+$primary: $slate-900;
+$secondary: $slate-700;
+$success: $emerald-500;
+$danger: $red-500;
+$warning: $amber-500;
+$light: $slate-50;
+$dark: $slate-900;
+
+$body-bg: $slate-100;
+$body-color: $slate-900;
+
+// 2. Sharp Geometry Overrides (Vercel/Brutalist-inspired 2px corners instead of generic 8px roundness)
+$border-radius: 2px;
+$border-radius-sm: 1px;
+$border-radius-lg: 4px;
+$border-width: 1px;
+$border-color: $slate-200;
+
+// Import Bootstrap
+@import "bootstrap/scss/bootstrap";
+
+// 3. Custom Whiteboard layout & HUD elements
+
+body {
+  overflow: hidden;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  user-select: none;
+}
+
+// Fullscreen Canvas Workspace
+.whiteboard-container {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  background-color: #ffffff;
+  background-image: radial-gradient($slate-200 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+// Floating HUD Toolbar (Microsoft Whiteboard inspired)
+.hud-toolbar {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.95);
+  border: 1.5px solid $slate-900;
+  box-shadow: 4px 4px 0px 0px $slate-900;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 1000;
+  transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+
+  &:hover {
+    box-shadow: 6px 6px 0px 0px $slate-900;
+    transform: translate(-50%, -2px);
+  }
+
+  .tool-btn {
+    width: 38px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    background: transparent;
+    color: $slate-700;
+    transition: all 0.15s ease;
+
+    &:hover {
+      background: $slate-100;
+      color: $slate-900;
+    }
+
+    &.active {
+      background: $slate-900;
+      color: #ffffff;
+      border-color: $slate-900;
+    }
+
+    &:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+  }
+
+  .toolbar-divider {
+    width: 1px;
+    height: 24px;
+    background: $slate-200;
+  }
+}
+
+// Color Palette HUD
+.color-picker-hud {
+  display: flex;
+  gap: 6px;
+
+  .color-swatch {
+    width: 20px;
+    height: 20px;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    cursor: pointer;
+    transition: transform 0.1s ease;
+
+    &:hover {
+      transform: scale(1.15);
+    }
+
+    &.active {
+      border: 2px solid $slate-900;
+      transform: scale(1.1);
+    }
+  }
+}
+
+// Header HUD (Session detail & controls)
+.hud-header {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  pointer-events: none;
+  z-index: 1000;
+
+  .hud-card {
+    pointer-events: auto;
+    background: #ffffff;
+    border: 1.5px solid $slate-900;
+    box-shadow: 3px 3px 0px 0px $slate-900;
+    padding: 10px 16px;
+  }
+}
+
+// Real-time Peer Cursor Pointer Overlay
+.peer-cursor {
+  position: absolute;
+  pointer-events: none;
+  z-index: 999;
+  transition: all 0.08s linear; // smooth interpolation of moves
+
+  .cursor-arrow {
+    fill: $slate-900;
+    stroke: #ffffff;
+    stroke-width: 1.5;
+  }
+
+  .cursor-label {
+    position: absolute;
+    left: 14px;
+    top: 14px;
+    background: $slate-900;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 500;
+    padding: 2px 6px;
+    white-space: nowrap;
+    border: 1px solid #ffffff;
+  }
+}
+
+// Floating ML Prediction Tag Overlay (appears above fabric objects)
+.prediction-tag {
+  position: absolute;
+  pointer-events: none;
+  background: $slate-900;
+  color: #ffffff;
+  border: 1px solid $emerald-500;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  box-shadow: 2px 2px 0px 0px $emerald-500;
+  z-index: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 2px;
+}
+
+// Collapsible Live Chat & Users Sidebar HUD
+.hud-sidebar-chat {
+  position: absolute;
+  top: 80px;
+  right: 16px;
+  bottom: 100px;
+  width: 320px;
+  background: #ffffff;
+  border: 1.5px solid $slate-900;
+  box-shadow: 4px 4px 0px 0px $slate-900;
+  display: flex;
+  flex-direction: column;
+  z-index: 1000;
+  animation: slideIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.1);
+
+  .chat-header {
+    padding: 12px;
+    border-bottom: 1.5px solid $slate-900;
+    background: $slate-50;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    .msg-bubble {
+      padding: 6px 10px;
+      background: $slate-100;
+      border: 1px solid $slate-200;
+      max-width: 90%;
+      align-self: flex-start;
+
+      &.self {
+        background: $slate-900;
+        color: #ffffff;
+        border-color: $slate-900;
+        align-self: flex-end;
+      }
+    }
+  }
+
+  .chat-input-area {
+    padding: 12px;
+    border-top: 1px solid $slate-200;
+
+    .chat-input {
+      border: 1.5px solid $slate-900;
+      padding: 8px 12px;
+      font-size: 14px;
+      width: 100%;
+
+      &:focus {
+        outline: none;
+        box-shadow: 2px 2px 0px 0px $slate-900;
+      }
+    }
+  }
+}
+
+// Toggle sidebar button
+.sidebar-toggle-btn {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 1000;
+}
+
+// Slide-in animation for sidebar
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
