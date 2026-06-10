@@ -8,7 +8,7 @@ import jsPDF from 'jspdf';
 import Toolbar from './Toolbar';
 import SidebarChat from './SidebarChat';
 import PeerCursors from './PeerCursors';
-import MLPredictions from './MLPredictions';
+
 
 interface ChatMessage {
   username: string;
@@ -57,7 +57,7 @@ export default function WhiteboardCanvas() {
   const [brushSize, setBrushSize] = useState(4);
   const [activeUsers, setActiveUsers] = useState<string[]>([]);
   const [peerCursors, setPeerCursors] = useState<Map<string, PeerCursor>>(new Map());
-  const [predictions, setPredictions] = useState<ImagePrediction[]>([]);
+  // removed predictions<ImagePrediction[]>([]);
   
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
@@ -531,7 +531,7 @@ export default function WhiteboardCanvas() {
 
       <PeerCursors cursors={peerCursors} />
 
-      <MLPredictions predictions={predictions} />
+      
 
       <Toolbar
         activeTool={activeTool}
