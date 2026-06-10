@@ -26,13 +26,3 @@ yarn-error.log*
 
 # Local Docker Data
 docker/postgres/data/
-
-# Workspace Agent/AI configurations (ensure clean submission)
-.agents/
-.gemini/
-antigravity-ide/
-*.zip
-*.tar.gz
-collaborative-whiteboard.md
-git-history-refactor.md
-*.docx

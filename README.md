@@ -22,19 +22,20 @@ A high-performance, professional real-time collaborative whiteboard web applicat
 
 ### 1. Secure Authentication Login (Keycloak)
 A secure Keycloak authorization flow guarantees that only authenticated users can access the application.
-![Keycloak Login Screen](./login_screen.png)
+![Keycloak Login Screen](./login_screenshot.png)
 
 ### 2. Workspace Entry & Lobby
 Once authenticated, users enter a clean room lobby where they can join a specific workspace or create a new session code.
-![Room Lobby Screen](./lobby_screen.png)
+![Room Lobby Screen](./enter_workspace_screenshot.png)
 
 ### 3. Collaboration Workspace Canvas
 The drawing interface provides a clean grid canvas with floating toolbars, brush options, undo/redo history controls, exports, live chat panel, and collaboration tools.
-![Whiteboard Canvas Screen](./whiteboard_screen.png)
+![Whiteboard Canvas Screen](./whiteboard_screenshot.png)
 
 ### 4. Multi-User Real-Time Collaboration
 Demonstrating real-time socket synchronization showing cursor markers, live chat conversations, and joint drawing actions between multiple windows.
-![Multiplayer Collaboration View](./whiteboard_multiuser.png)
+![Collaborative Drawing](./collaborative_screenshot.png)
+![Multi-User Collaboration View](./multi_collab_screenshot.png)
 
 ---
 
