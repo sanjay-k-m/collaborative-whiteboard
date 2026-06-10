@@ -539,6 +539,27 @@ export default function WhiteboardCanvas() {
             <div className="d-flex gap-2 pe-auto">
               <button 
                 type="button"
+                className={`btn fw-semibold d-flex align-items-center gap-2 ${isRecording ? 'btn-danger animate-pulse' : 'btn-outline-dark'}`}
+                onClick={isRecording ? stopRecording : startRecording}
+              >
+                <div className="rounded-circle bg-danger" style={{ width: '8px', height: '8px', animation: isRecording ? 'pulse 1s infinite' : 'none' }} />
+                <span>{isRecording ? 'Stop Rec' : 'Record'}</span>
+              </button>
+              
+              <button 
+                type="button"
+                className="btn btn-outline-dark fw-semibold d-flex align-items-center gap-2"
+                onClick={() => {
+                  setShowInviteModal(true);
+                  setInviteStatus(null);
+                }}
+              >
+                <Users size={16} />
+                <span>Invite</span>
+              </button>
+
+              <button 
+                type="button"
                 className="btn btn-outline-dark fw-semibold d-flex align-items-center gap-2"
                 onClick={() => setIsChatOpen(!isChatOpen)}
               >
@@ -587,7 +608,48 @@ export default function WhiteboardCanvas() {
             />
           )}
 
-
+          {showInviteModal && (
+            <div className="position-absolute top-50 start-50 translate-middle bg-white border border-dark p-4 shadow-sm text-center" style={{ zIndex: 1100, minWidth: '320px', borderWidth: '2px', boxShadow: '4px 4px 0px 0px #0f172a' }}>
+              <h5 className="fw-bold mb-2">Invite Collaborator</h5>
+              <p className="text-muted small mb-3">Send a room link to join the whiteboard session.</p>
+              
+              <form onSubmit={(e) => {
+                e.preventDefault();
+                if (!inviteEmail.trim()) return;
+                setInviteStatus('Sending...');
+                fetch(`${API_URL}/api/invite`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ email: inviteEmail.trim(), roomId: boardId })
+                })
+                .then(res => res.json())
+                .then(() => {
+                  setInviteStatus('Invite sent successfully!');
+                  setInviteEmail('');
+                  setTimeout(() => setShowInviteModal(false), 1500);
+                })
+                .catch(err => {
+                  console.error(err);
+                  setInviteStatus('Failed to send invitation.');
+                });
+              }}>
+                <input 
+                  type="email"
+                  className="form-control border-dark font-monospace text-center py-2 mb-3"
+                  placeholder="collaborator@example.com"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  required
+                />
+                {inviteStatus && <div className="small text-secondary fw-semibold mb-3">{inviteStatus}</div>}
+                
+                <div className="d-flex gap-2">
+                  <button type="submit" className="btn btn-dark w-100 fw-bold">Send</button>
+                  <button type="button" className="btn btn-outline-dark w-100 fw-bold" onClick={() => setShowInviteModal(false)}>Close</button>
+                </div>
+              </form>
+            </div>
+          )}
         </>
       )}
 
