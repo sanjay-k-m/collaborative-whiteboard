@@ -9,7 +9,6 @@ import Toolbar from './Toolbar';
 import SidebarChat from './SidebarChat';
 import PeerCursors from './PeerCursors';
 
-
 interface ChatMessage {
   username: string;
   message: string;
@@ -22,19 +21,12 @@ interface PeerCursor {
   y: number;
 }
 
-interface ImagePrediction {
-  id: string;
-  label: string;
-  confidence: number;
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
 
 export default function WhiteboardCanvas() {
   const { username, logout } = useKeycloak();
   const [boardId, setBoardId] = useState<string>('');
+  const [joined, setJoined] = useState(false);
+  const [inputBoardId, setInputBoardId] = useState('');
   
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fabricCanvasRef = useRef<fabric.Canvas | null>(null);
@@ -57,24 +49,49 @@ export default function WhiteboardCanvas() {
   const [brushSize, setBrushSize] = useState(4);
   const [activeUsers, setActiveUsers] = useState<string[]>([]);
   const [peerCursors, setPeerCursors] = useState<Map<string, PeerCursor>>(new Map());
-  // removed predictions<ImagePrediction[]>([]);
+
   
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteStatus, setInviteStatus] = useState<string | null>(null);
+
+  const [isRecording, setIsRecording] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
 
   const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
   const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:5000';
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    let id = params.get('session');
-    if (!id) {
-      id = Math.random().toString(36).substring(2, 11);
-      window.history.replaceState({}, '', `?session=${id}`);
+    const id = params.get('session');
+    if (id) {
+      setBoardId(id);
+      setJoined(true);
+    } else {
+      setInputBoardId(Math.random().toString(36).substring(2, 11));
     }
-    setBoardId(id);
   }, []);
+
+  const handleLeaveRoom = () => {
+    if (wsRef.current) {
+      wsRef.current.close();
+    }
+    fabricCanvasRef.current = null;
+    setBoardId('');
+    setJoined(false);
+    setPeerCursors(new Map());
+    setChatMessages([]);
+    setActiveUsers([]);
+    setIsChatOpen(false);
+    setShowInviteModal(false);
+    window.history.replaceState({}, '', window.location.pathname);
+    setInputBoardId(Math.random().toString(36).substring(2, 11));
+  };
 
   useEffect(() => {
     if (!boardId) return;
@@ -101,14 +118,6 @@ export default function WhiteboardCanvas() {
             isOperatingRef.current = false;
             initHistory(canvas);
             
-            canvas.getObjects('image').forEach((obj: any) => {
-              if (obj.src && !obj.id) {
-                obj.id = Math.random().toString(36).substring(7);
-              }
-              if (obj.src) {
-                classifyImageObj(obj);
-              }
-            });
           });
         } else {
           initHistory(canvas);
@@ -146,9 +155,7 @@ export default function WhiteboardCanvas() {
               if (!exists) {
                 canvas.add(obj);
                 canvas.renderAll();
-                if (obj.type === 'image') {
-                  classifyImageObj(obj);
-                }
+
               }
             });
             isOperatingRef.current = false;
@@ -160,7 +167,6 @@ export default function WhiteboardCanvas() {
             target.set(payload.object);
             target.setCoords();
             canvas.renderAll();
-            updatePredictionPositions();
           }
           isOperatingRef.current = false;
         } else if (payload.event === 'clear') {
@@ -168,7 +174,6 @@ export default function WhiteboardCanvas() {
           canvas.clear();
           canvas.backgroundColor = '#ffffff';
           canvas.renderAll();
-          setPredictions([]);
           initHistory(canvas);
           isOperatingRef.current = false;
         }
@@ -187,7 +192,11 @@ export default function WhiteboardCanvas() {
           });
         }
       } else if (type === 'chat') {
-        setChatMessages(prev => [...prev, payload]);
+        setChatMessages(prev => [...prev, {
+          username: sender,
+          message: payload.message,
+          created_at: payload.created_at
+        }]);
       }
     };
 
@@ -208,9 +217,7 @@ export default function WhiteboardCanvas() {
         object: target.toJSON()
       });
 
-      if (target.type === 'image') {
-        classifyImageObj(target);
-      }
+
     };
 
     const handleObjectModified = (e: fabric.IEvent) => {
@@ -226,13 +233,10 @@ export default function WhiteboardCanvas() {
         object: target.toJSON()
       });
 
-      updatePredictionPositions();
     };
 
     canvas.on('object:added', handleObjectAdded);
     canvas.on('object:modified', handleObjectModified);
-    canvas.on('object:moving', () => updatePredictionPositions());
-    canvas.on('object:scaling', () => updatePredictionPositions());
 
     let lastCursorSend = 0;
     const handleMouseMove = (options: fabric.IEvent) => {
@@ -298,72 +302,7 @@ export default function WhiteboardCanvas() {
     }, 2000);
   };
 
-  const updatePredictionPositions = () => {
-    const canvas = fabricCanvasRef.current;
-    if (!canvas) return;
 
-    setPredictions(prev => {
-      return prev.map(pred => {
-        const obj = canvas.getObjects().find((o: any) => o.id === pred.id);
-        if (obj) {
-          const rect = obj.getBoundingRect();
-          return {
-            ...pred,
-            left: rect.left,
-            top: rect.top,
-            width: rect.width,
-            height: rect.height
-          };
-        }
-        return pred;
-      });
-    });
-  };
-
-  const classifyImageObj = (obj: fabric.Image & { id?: string }) => {
-    const objId = obj.id || '';
-    if (!objId) return;
-
-    const dataUrl = obj.toDataURL({ format: 'png', quality: 0.5 });
-    
-    setPredictions(prev => [
-      ...prev.filter(p => p.id !== objId),
-      {
-        id: objId,
-        label: 'Analyzing with AI...',
-        confidence: 0,
-        left: obj.left || 0,
-        top: obj.top || 0,
-        width: (obj.width || 0) * (obj.scaleX || 1),
-        height: (obj.height || 0) * (obj.scaleY || 1)
-      }
-    ]);
-
-    fetch(`${API_URL}/api/classify`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: dataUrl })
-    })
-    .then(res => res.json())
-    .then(data => {
-      setPredictions(prev => [
-        ...prev.filter(p => p.id !== objId),
-        {
-          id: objId,
-          label: data.category,
-          confidence: data.confidence,
-          left: obj.left || 0,
-          top: obj.top || 0,
-          width: (obj.width || 0) * (obj.scaleX || 1),
-          height: (obj.height || 0) * (obj.scaleY || 1)
-        }
-      ]);
-    })
-    .catch(err => {
-      console.error('Classification error:', err);
-      setPredictions(prev => prev.filter(p => p.id !== objId));
-    });
-  };
 
   const handleToolChange = (tool: 'select' | 'draw') => {
     setActiveTool(tool);
@@ -377,7 +316,6 @@ export default function WhiteboardCanvas() {
       canvas.clear();
       canvas.backgroundColor = '#ffffff';
       canvas.renderAll();
-      setPredictions([]);
       
       saveState(canvas);
       sendWsMessage('draw', { event: 'clear' });
@@ -391,7 +329,6 @@ export default function WhiteboardCanvas() {
       undo(canvas, (state) => {
         sendWsMessage('draw', { event: 'modified', object: state });
         sendWsMessage('sync_canvas', state);
-        setTimeout(updatePredictionPositions, 50);
       });
     }
   };
@@ -402,7 +339,6 @@ export default function WhiteboardCanvas() {
       redo(canvas, (state) => {
         sendWsMessage('draw', { event: 'modified', object: state });
         sendWsMessage('sync_canvas', state);
-        setTimeout(updatePredictionPositions, 50);
       });
     }
   };
@@ -445,7 +381,6 @@ export default function WhiteboardCanvas() {
           object: img.toJSON()
         });
 
-        classifyImageObj(img);
       });
     };
     reader.readAsDataURL(file);
@@ -493,74 +428,172 @@ export default function WhiteboardCanvas() {
     pdf.save(`whiteboard-${boardId}.pdf`);
   };
 
+  const startRecording = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    recordedChunksRef.current = [];
+    const stream = (canvas as any).captureStream(30);
+    
+    let options = { mimeType: 'video/webm;codecs=vp9' };
+    if (!MediaRecorder.isTypeSupported(options.mimeType)) {
+      options = { mimeType: 'video/webm;codecs=vp8' };
+    }
+    if (!MediaRecorder.isTypeSupported(options.mimeType)) {
+      options = { mimeType: 'video/webm' };
+    }
+
+    try {
+      const recorder = new MediaRecorder(stream, options);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          recordedChunksRef.current.push(e.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const blob = new Blob(recordedChunksRef.current, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `whiteboard-playback-${boardId}.webm`;
+        a.click();
+        URL.revokeObjectURL(url);
+      };
+
+      recorder.start(1000);
+      setIsRecording(true);
+    } catch (err) {
+      console.error('Failed to start MediaRecorder:', err);
+      alert('Video recording is not supported in this browser environment.');
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+    }
+  };
+
   return (
     <div className="whiteboard-container">
-      <div className="hud-header">
-        <div className="hud-card d-flex align-items-center gap-3 bg-white">
-          <div>
-            <h5 className="m-0 text-dark fw-bold">{boardName}</h5>
-            <small className="text-muted">Room: <span className="font-monospace fw-semibold">{boardId}</span></small>
-          </div>
-          <div className="badge bg-dark rounded-pill d-flex align-items-center gap-1 py-2 px-3 pe-auto">
-            <Users size={14} />
-            <span>{activeUsers.length} Online</span>
+      {!joined && (
+        <div className="position-absolute top-0 start-0 w-100 h-100 bg-light d-flex align-items-center justify-content-center" style={{ zIndex: 2000 }}>
+          <div className="card border-dark p-4 text-center bg-white" style={{ maxWidth: '400px', width: '90%', borderWidth: '2px', boxShadow: '4px 4px 0px 0px #0f172a' }}>
+            <h3 className="fw-bold mb-1 text-dark">Collaborative Whiteboard</h3>
+            <p className="text-muted small mb-4">Welcome back, <span className="font-monospace fw-semibold">{username}</span></p>
+            
+            <form onSubmit={(e) => {
+              e.preventDefault();
+              if (!inputBoardId.trim()) return;
+              const id = inputBoardId.trim();
+              setBoardId(id);
+              setJoined(true);
+              window.history.replaceState({}, '', `?session=${id}`);
+            }}>
+              <div className="mb-3 text-start">
+                <label className="form-label small fw-bold text-uppercase text-muted">Session / Room Code</label>
+                <input 
+                  type="text" 
+                  className="form-control border-dark font-monospace text-center py-2 fw-semibold"
+                  placeholder="Enter room ID..."
+                  value={inputBoardId}
+                  onChange={(e) => setInputBoardId(e.target.value)}
+                  required
+                />
+              </div>
+              <button type="submit" className="btn btn-dark w-100 fw-bold py-2">
+                Enter Workspace
+              </button>
+            </form>
+            
+            <hr className="my-4 border-secondary" />
+            <button 
+              type="button" 
+              className="btn btn-outline-danger w-100 fw-bold py-2 btn-sm"
+              onClick={logout}
+            >
+              Sign Out
+            </button>
           </div>
         </div>
-
-        <div className="d-flex gap-2 pe-auto">
-          <button 
-            type="button"
-            className="btn btn-outline-dark bg-white fw-semibold d-flex align-items-center gap-2"
-            onClick={() => setIsChatOpen(!isChatOpen)}
-          >
-            <MessageSquare size={16} />
-            <span>Chat</span>
-          </button>
-          <button 
-            type="button"
-            className="btn btn-dark fw-semibold d-flex align-items-center gap-2"
-            onClick={logout}
-          >
-            <LogOut size={16} />
-            <span>Exit Session</span>
-          </button>
-        </div>
-      </div>
-
-      <canvas ref={canvasRef} id="canvas" />
-
-      <PeerCursors cursors={peerCursors} />
-
-      
-
-      <Toolbar
-        activeTool={activeTool}
-        setActiveTool={handleToolChange}
-        brushColor={brushColor}
-        setBrushColor={setBrushColor}
-        brushSize={brushSize}
-        setBrushSize={setBrushSize}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        onUndo={handleUndo}
-        onRedo={handleRedo}
-        onImageUpload={handleImageUpload}
-        onExportPNG={handleExportPNG}
-        onExportPDF={handleExportPDF}
-        onClear={handleClearBoard}
-      />
-
-      {isChatOpen && (
-        <SidebarChat
-          username={username}
-          activeUsers={activeUsers}
-          chatMessages={chatMessages}
-          chatInput={chatInput}
-          setChatInput={setChatInput}
-          onSendMessage={handleSendChatMessage}
-          onClose={() => setIsChatOpen(false)}
-        />
       )}
+
+      {joined && (
+        <>
+          <div className="hud-header">
+            <div className="hud-card d-flex align-items-center gap-3 bg-white">
+              <div>
+                <h5 className="m-0 text-dark fw-bold">{boardName}</h5>
+                <small className="text-muted">Room: <span className="font-monospace fw-semibold">{boardId}</span></small>
+              </div>
+              <div className="badge bg-dark rounded-pill d-flex align-items-center gap-1 py-2 px-3 pe-auto">
+                <Users size={14} />
+                <span>{activeUsers.length} Online</span>
+              </div>
+            </div>
+
+            <div className="d-flex gap-2 pe-auto">
+              <button 
+                type="button"
+                className="btn btn-outline-dark fw-semibold d-flex align-items-center gap-2"
+                onClick={() => setIsChatOpen(!isChatOpen)}
+              >
+                <MessageSquare size={16} />
+                <span>Chat</span>
+              </button>
+              <button 
+                type="button"
+                className="btn btn-dark fw-semibold d-flex align-items-center gap-2"
+                onClick={handleLeaveRoom}
+              >
+                <LogOut size={16} />
+                <span>Leave Room</span>
+              </button>
+            </div>
+          </div>
+
+          <PeerCursors cursors={peerCursors} />
+
+          <Toolbar
+            activeTool={activeTool}
+            setActiveTool={handleToolChange}
+            brushColor={brushColor}
+            setBrushColor={setBrushColor}
+            brushSize={brushSize}
+            setBrushSize={setBrushSize}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            onImageUpload={handleImageUpload}
+            onExportPNG={handleExportPNG}
+            onExportPDF={handleExportPDF}
+            onClear={handleClearBoard}
+          />
+
+          {isChatOpen && (
+            <SidebarChat
+              username={username}
+              activeUsers={activeUsers}
+              chatMessages={chatMessages}
+              chatInput={chatInput}
+              setChatInput={setChatInput}
+              onSendMessage={handleSendChatMessage}
+              onClose={() => setIsChatOpen(false)}
+            />
+          )}
+
+
+        </>
+      )}
+
+      <div className="canvas-wrapper">
+        <canvas ref={canvasRef} id="canvas" />
+      </div>
     </div>
   );
 }

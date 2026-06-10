@@ -83,4 +83,42 @@ router.get('/whiteboards/:id/chat', async (req, res) => {
   }
 });
 
+router.post('/invite', async (req, res) => {
+  const { email, roomId } = req.body;
+  if (!email || !roomId) {
+    return res.status(400).json({ error: 'Missing email or roomId' });
+  }
+
+  const joinLink = `http://localhost:5173/?session=${roomId}`;
+  const smtpConfigured = process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS;
+
+  if (smtpConfigured) {
+    try {
+      await transporter.sendMail({
+        from: `"Collaborative Whiteboard" <${process.env.SMTP_USER}>`,
+        to: email,
+        subject: 'Join Collaborative Whiteboard Room',
+        text: `You have been invited to collaborate on a whiteboard! Join the session here: ${joinLink}`,
+        html: `<p>You have been invited to collaborate on a whiteboard!</p><p><a href="${joinLink}">Click here to join the session</a></p><p>Room ID: <strong>${roomId}</strong></p>`
+      });
+      console.log(`[SMTP] Real invitation email sent successfully to: ${email}`);
+      return res.json({ status: 'success', sent: 'real' });
+    } catch (err: any) {
+      console.warn(`[SMTP] Real email transmission failed: ${err.message}. Falling back to console logging.`);
+    }
+  }
+
+  console.log('============================================================');
+  console.log('✉️  [MAIL INVITATION SERVICE - SIMULATOR]');
+  console.log(`To:      ${email}`);
+  console.log('Subject: Join Collaborative Whiteboard Room');
+  console.log('Body:    You have been invited to collaborate! Join session here:');
+  console.log(`         ${joinLink}`);
+  console.log('------------------------------------------------------------');
+  console.log('💡 Note: Configure SMTP_HOST, SMTP_USER, SMTP_PASS in .env to send real emails.');
+  console.log('============================================================');
+
+  res.json({ status: 'success', sent: 'mock' });
+});
+
 export default router;
